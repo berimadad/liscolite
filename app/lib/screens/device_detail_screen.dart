@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:liscolite/screens/modules/port_scan_screen.dart';
+import 'package:liscolite/screens/modules/trace_screen.dart';
 import '../models/device.dart';
 
 class DeviceDetailScreen extends StatelessWidget {
@@ -61,20 +63,20 @@ class DeviceDetailScreen extends StatelessWidget {
                 ],
               ),
             ),
-            Expanded(
+                        Expanded(
               child: TabBarView(
                 children: [
-                  for (final label in const [
-                    'TRACE',
-                    'PORT SCAN',
-                    'SERVICE INSPECTOR',
-                    'EXPLOIT FINDER',
-                    'LOGIN CRACKER',
-                    'MITM',
-                    'SESSIONS',
-                    'PACKET FORGER',
-                  ])
-                    _PlaceholderTab(label: label, target: device.ip),
+                  TraceScreen(target: device.ip),
+                  PortScanScreen(target: device.ip),
+                  _PlaceholderTab(
+                    label: 'SERVICE INSPECTOR',
+                    target: device.ip,
+                  ),
+                  _PlaceholderTab(label: 'EXPLOIT FINDER', target: device.ip),
+                  _PlaceholderTab(label: 'LOGIN CRACKER', target: device.ip),
+                  _PlaceholderTab(label: 'MITM', target: device.ip),
+                  _PlaceholderTab(label: 'SESSIONS', target: device.ip),
+                  _PlaceholderTab(label: 'PACKET FORGER', target: device.ip),
                 ],
               ),
             ),
