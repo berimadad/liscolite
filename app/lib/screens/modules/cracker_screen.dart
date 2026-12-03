@@ -1,9 +1,14 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:liscolite/widgets/responsive_row.dart';
 import '../../models/crack_attempt.dart';
 import '../../services/mock_services.dart';
+import '../../services/console_formatters.dart';
+import '../../services/export_formatters.dart';
 import '../../widgets/stream_log_view.dart';
+import '../../widgets/responsive_row.dart';
+import '../../widgets/export/export_actions.dart';
+import '../../widgets/export/view_style_toggle.dart';
+import '../../widgets/export/console_view.dart';
 
 class CrackerScreen extends StatefulWidget {
   final String target;
@@ -16,9 +21,11 @@ class CrackerScreen extends StatefulWidget {
 class _CrackerScreenState extends State<CrackerScreen> {
   final List<CrackAttempt> _attempts = [];
   final ScrollController _scroll = ScrollController();
+  final ScrollController _consoleScroll = ScrollController();
   StreamSubscription<CrackAttempt>? _sub;
   bool _running = false;
   String _service = 'ssh';
+  ViewStyle _style = ViewStyle.normal;
 
   Future<void> _run() async {
     setState(() {
@@ -39,9 +46,10 @@ class _CrackerScreenState extends State<CrackerScreen> {
 
   void _autoScroll() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
-        _scroll.animateTo(
-          _scroll.position.maxScrollExtent,
+      final ctrl = _style == ViewStyle.normal ? _scroll : _consoleScroll;
+      if (ctrl.hasClients) {
+        ctrl.animateTo(
+          ctrl.position.maxScrollExtent,
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeOut,
         );
@@ -58,8 +66,11 @@ class _CrackerScreenState extends State<CrackerScreen> {
   void dispose() {
     _sub?.cancel();
     _scroll.dispose();
+    _consoleScroll.dispose();
     super.dispose();
   }
+
+  String _baseName() => 'crack_${widget.target.replaceAll('.', '-')}';
 
   @override
   Widget build(BuildContext context) {
@@ -69,47 +80,34 @@ class _CrackerScreenState extends State<CrackerScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          ResponsiveRow(
             children: [
-              Expanded(
-                child: Text(
-                  'TARGET  ${widget.target}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+              Text(
+                'TARGET  ${widget.target}',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
-              ResponsiveRow(
-                children: [
-                  Text(
-                    'TARGET  ${widget.target}',
-                    style: Theme.of(context).textTheme.bodySmall,
+              SizedBox(
+                width: 200,
+                child: DropdownButtonFormField<String>(
+                  initialValue: _service,
+                  isExpanded: true,
+                  items: const [
+                    DropdownMenuItem(value: 'ssh', child: Text('SSH')),
+                    DropdownMenuItem(value: 'ftp', child: Text('FTP')),
+                    DropdownMenuItem(value: 'smb', child: Text('SMB')),
+                    DropdownMenuItem(value: 'rdp', child: Text('RDP')),
+                    DropdownMenuItem(value: 'http', child: Text('HTTP form')),
+                  ],
+                  onChanged: _running
+                      ? null
+                      : (v) {
+                          if (v != null) setState(() => _service = v);
+                        },
+                  decoration: const InputDecoration(
+                    labelText: 'Service',
+                    isDense: true,
                   ),
-                  SizedBox(
-                    width: 200,
-                    child: DropdownButtonFormField<String>(
-                      value: _service,
-                      isExpanded: true,
-                      items: const [
-                        DropdownMenuItem(value: 'ssh', child: Text('SSH')),
-                        DropdownMenuItem(value: 'ftp', child: Text('FTP')),
-                        DropdownMenuItem(value: 'smb', child: Text('SMB')),
-                        DropdownMenuItem(value: 'rdp', child: Text('RDP')),
-                        DropdownMenuItem(
-                          value: 'http',
-                          child: Text('HTTP form'),
-                        ),
-                      ],
-                      onChanged: _running
-                          ? null
-                          : (v) {
-                              if (v != null) setState(() => _service = v);
-                            },
-                      decoration: const InputDecoration(
-                        labelText: 'Service',
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ],
           ),
@@ -123,67 +121,99 @@ class _CrackerScreenState extends State<CrackerScreen> {
                   label: Text(_running ? 'CRACKING…' : 'START CRACK'),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               OutlinedButton(
                 onPressed: _running ? _stop : null,
                 child: const Text('STOP'),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              ExportActions(
+                baseName: _baseName(),
+                toCopy: () =>
+                    _attempts.isEmpty ? null : ExportFormatters.txt(_attempts),
+                toJson: () =>
+                    _attempts.isEmpty ? null : ExportFormatters.json(_attempts),
+                toCsv: () =>
+                    _attempts.isEmpty ? null : ExportFormatters.csv(_attempts),
+                toText: () =>
+                    _attempts.isEmpty ? null : ExportFormatters.txt(_attempts),
+              ),
+              const Spacer(),
+              ViewStyleToggle(
+                current: _style,
+                onChanged: (s) => setState(() => _style = s),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           Expanded(
-            child: StreamLogView(
-              scanning: _running,
-              scrollController: _scroll,
-              emptyMessage:
-                  'Multi-protocol brute-force — pick a service and start',
-              entries: _attempts
-                  .map(
-                    (a) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 40,
-                            child: Text(
-                              '#${a.attempt}',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                          SizedBox(
-                            width: 100,
-                            child: Text(
-                              a.username,
-                              style: TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 12,
-                                color: c.onSurface,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              a.password,
-                              style: TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 12,
-                                color: c.onSurface.withOpacity(0.6),
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            a.success ? Icons.check_circle : Icons.cancel,
-                            size: 16,
-                            color: a.success
-                                ? Colors.greenAccent
-                                : c.onSurface.withOpacity(0.2),
-                          ),
-                        ],
-                      ),
-                    ),
+            child: _style == ViewStyle.console
+                ? ConsoleView(
+                    scrollController: _consoleScroll,
+                    scanning: _running,
+                    emptyMessage: 'No output yet. Pick a service and start.',
+                    lines: _attempts
+                        .map((a) => ConsoleFormatters.crack(a, widget.target))
+                        .toList(),
                   )
-                  .toList(),
-            ),
+                : StreamLogView(
+                    scanning: _running,
+                    scrollController: _scroll,
+                    emptyMessage:
+                        'Multi-protocol brute-force — pick a service and start',
+                    entries: _attempts
+                        .map(
+                          (a) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 40,
+                                  child: Text(
+                                    '#${a.attempt}',
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodySmall,
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: 100,
+                                  child: Text(
+                                    a.username,
+                                    style: TextStyle(
+                                      fontFamily: 'monospace',
+                                      fontSize: 12,
+                                      color: c.onSurface,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    a.password,
+                                    style: TextStyle(
+                                      fontFamily: 'monospace',
+                                      fontSize: 12,
+                                      color: c.onSurface.withOpacity(0.6),
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  a.success ? Icons.check_circle : Icons.cancel,
+                                  size: 16,
+                                  color: a.success
+                                      ? Colors.greenAccent
+                                      : c.onSurface.withOpacity(0.2),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
           ),
         ],
       ),

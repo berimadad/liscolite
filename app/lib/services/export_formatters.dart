@@ -7,6 +7,7 @@ import '../models/exploit_result.dart';
 import '../models/crack_attempt.dart';
 import '../models/mitm_flow.dart';
 import '../models/forge_packet.dart';
+import '../models/session_record.dart';
 
 class ExportFormatters {
   static String json(List<dynamic> items) => const JsonEncoder.withIndent(
@@ -105,6 +106,16 @@ class ExportFormatters {
         'dst_port': item.dstPort,
         'sent': item.sent,
         'response': item.response ?? '',
+      };
+    }
+    if (item is SessionRecord) {
+      return {
+        'id': item.id,
+        'target': item.target,
+        'created': item.created.toIso8601String(),
+        'status': item.status,
+        'findings_count': item.findingsCount,
+        'credentials_count': item.credentialsCount,
       };
     }
     return {'value': item.toString()};

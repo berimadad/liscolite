@@ -2,7 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../models/mitm_flow.dart';
 import '../../services/mock_services.dart';
+import '../../services/console_formatters.dart';
+import '../../services/export_formatters.dart';
 import '../../widgets/stream_log_view.dart';
+import '../../widgets/responsive_row.dart';
+import '../../widgets/export/export_actions.dart';
+import '../../widgets/export/view_style_toggle.dart';
+import '../../widgets/export/console_view.dart';
 
 class MitmScreen extends StatefulWidget {
   final String target;
@@ -26,9 +32,11 @@ class _MitmScreenState extends State<MitmScreen> {
   final Set<String> _enabled = {};
   final List<MitmFlow> _flows = [];
   final ScrollController _scroll = ScrollController();
+  final ScrollController _consoleScroll = ScrollController();
   StreamSubscription<MitmFlow>? _sub;
   bool _running = false;
   bool _https = true;
+  ViewStyle _style = ViewStyle.normal;
 
   Future<void> _run() async {
     if (_enabled.isEmpty) {
@@ -50,9 +58,10 @@ class _MitmScreenState extends State<MitmScreen> {
 
   void _autoScroll() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
-        _scroll.animateTo(
-          _scroll.position.maxScrollExtent,
+      final ctrl = _style == ViewStyle.normal ? _scroll : _consoleScroll;
+      if (ctrl.hasClients) {
+        ctrl.animateTo(
+          ctrl.position.maxScrollExtent,
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeOut,
         );
@@ -84,8 +93,11 @@ class _MitmScreenState extends State<MitmScreen> {
   void dispose() {
     _sub?.cancel();
     _scroll.dispose();
+    _consoleScroll.dispose();
     super.dispose();
   }
+
+  String _baseName() => 'mitm_${widget.target.replaceAll('.', '-')}';
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +129,7 @@ class _MitmScreenState extends State<MitmScreen> {
                       color: on ? c.primary : c.onSurface.withOpacity(0.4),
                     ),
                     const SizedBox(width: 6),
-                    Text(a.$2, style: TextStyle(fontSize: 11)),
+                    Text(a.$2, style: const TextStyle(fontSize: 11)),
                   ],
                 ),
                 selected: on,
@@ -136,23 +148,31 @@ class _MitmScreenState extends State<MitmScreen> {
             }).toList(),
           ),
           const SizedBox(height: 12),
-          Row(
+          ResponsiveRow(
+            breakpoint: 600,
             children: [
-              Switch(
-                value: _https,
-                onChanged: _running ? null : (v) => setState(() => _https = v),
+              Row(
+                children: [
+                  Switch(
+                    value: _https,
+                    onChanged: _running
+                        ? null
+                        : (v) => setState(() => _https = v),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      'HTTPS interception (CA required)',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 4),
-              Text(
-                'HTTPS interception (CA required)',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const Spacer(),
               TextButton.icon(
                 onPressed: () {
                   showDialog(
                     context: context,
-                    builder: (_) => AlertDialog(
+                    builder: (dialogContext) => AlertDialog(
                       title: const Text('CA Certificate'),
                       content: const Text(
                         'In a real deployment this opens the CA cert install flow.\n\n'
@@ -160,11 +180,9 @@ class _MitmScreenState extends State<MitmScreen> {
                         'along with a QR code the target device scans to install it.\n\n'
                         'Without trusting the CA, HTTPS sites show a certificate warning.',
                       ),
-                                            actions: [
+                      actions: [
                         TextButton(
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                          },
+                          onPressed: () => Navigator.of(dialogContext).pop(),
                           child: const Text('CLOSE'),
                         ),
                       ],
@@ -177,59 +195,93 @@ class _MitmScreenState extends State<MitmScreen> {
             ],
           ),
           const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _running ? _stop : _run,
+            icon: Icon(_running ? Icons.stop : Icons.play_arrow),
+            label: Text(_running ? 'STOP MITM' : 'START MITM'),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: _running ? _stop : _run,
-                  icon: Icon(_running ? Icons.stop : Icons.play_arrow),
-                  label: Text(_running ? 'STOP MITM' : 'START MITM'),
-                ),
+              ExportActions(
+                baseName: _baseName(),
+                toCopy: () =>
+                    _flows.isEmpty ? null : ExportFormatters.txt(_flows),
+                toJson: () =>
+                    _flows.isEmpty ? null : ExportFormatters.json(_flows),
+                toCsv: () =>
+                    _flows.isEmpty ? null : ExportFormatters.csv(_flows),
+                toText: () =>
+                    _flows.isEmpty ? null : ExportFormatters.txt(_flows),
+              ),
+              const Spacer(),
+              ViewStyleToggle(
+                current: _style,
+                onChanged: (s) => setState(() => _style = s),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Expanded(
-            child: StreamLogView(
-              scanning: _running,
-              scrollController: _scroll,
-              emptyMessage:
-                  'Enable addons, then START MITM. Traffic events will stream here.',
-              entries: _flows
-                  .map(
-                    (f) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 60,
-                            child: Text(
-                              '${f.time.hour.toString().padLeft(2, '0')}:${f.time.minute.toString().padLeft(2, '0')}:${f.time.second.toString().padLeft(2, '0')}',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                          Container(
-                            margin: const EdgeInsets.only(top: 4, right: 8),
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: _kindColor(f.kind, c.primary),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              f.summary,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+            child: _style == ViewStyle.console
+                ? ConsoleView(
+                    scrollController: _consoleScroll,
+                    scanning: _running,
+                    emptyMessage:
+                        'No output yet. Enable addons, then START MITM.',
+                    lines: _flows
+                        .map((f) => ConsoleFormatters.mitm(f))
+                        .toList(),
                   )
-                  .toList(),
-            ),
+                : StreamLogView(
+                    scanning: _running,
+                    scrollController: _scroll,
+                    emptyMessage:
+                        'Enable addons, then START MITM. Traffic events will stream here.',
+                    entries: _flows
+                        .map(
+                          (f) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SizedBox(
+                                  width: 60,
+                                  child: Text(
+                                    '${f.time.hour.toString().padLeft(2, '0')}:'
+                                    '${f.time.minute.toString().padLeft(2, '0')}:'
+                                    '${f.time.second.toString().padLeft(2, '0')}',
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodySmall,
+                                  ),
+                                ),
+                                Container(
+                                  margin: const EdgeInsets.only(
+                                    top: 4,
+                                    right: 8,
+                                  ),
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: _kindColor(f.kind, c.primary),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    f.summary,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodySmall,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
           ),
         ],
       ),
