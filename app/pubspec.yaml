@@ -39,6 +39,7 @@ dependencies:
   flutter_riverpod: ^2.6.1
   google_fonts: ^8.2.1
   flutter_svg: ^2.3.4
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

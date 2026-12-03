@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:liscolite/screens/modules/port_scan_screen.dart';
-import 'package:liscolite/screens/modules/trace_screen.dart';
 import '../models/device.dart';
+import 'modules/trace_screen.dart';
+import 'modules/port_scan_screen.dart';
+import 'modules/service_inspector_screen.dart';
+import 'modules/exploit_finder_screen.dart';
+import 'modules/cracker_screen.dart';
+import 'modules/mitm_screen.dart';
+import 'modules/sessions_screen.dart';
+import 'modules/forge_screen.dart';
 
 class DeviceDetailScreen extends StatelessWidget {
   final Device device;
@@ -63,51 +69,22 @@ class DeviceDetailScreen extends StatelessWidget {
                 ],
               ),
             ),
-                        Expanded(
+            Expanded(
               child: TabBarView(
                 children: [
                   TraceScreen(target: device.ip),
                   PortScanScreen(target: device.ip),
-                  _PlaceholderTab(
-                    label: 'SERVICE INSPECTOR',
-                    target: device.ip,
-                  ),
-                  _PlaceholderTab(label: 'EXPLOIT FINDER', target: device.ip),
-                  _PlaceholderTab(label: 'LOGIN CRACKER', target: device.ip),
-                  _PlaceholderTab(label: 'MITM', target: device.ip),
-                  _PlaceholderTab(label: 'SESSIONS', target: device.ip),
-                  _PlaceholderTab(label: 'PACKET FORGER', target: device.ip),
+                  ServiceInspectorScreen(target: device.ip),
+                  ExploitFinderScreen(target: device.ip),
+                  CrackerScreen(target: device.ip),
+                  MitmScreen(target: device.ip),
+                  const SessionsScreen(),
+                  ForgeScreen(target: device.ip),
                 ],
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _PlaceholderTab extends StatelessWidget {
-  final String label;
-  final String target;
-  const _PlaceholderTab({required this.label, required this.target});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.construction, size: 48, color: c.primary.withOpacity(0.4)),
-          const SizedBox(height: 16),
-          Text(label, style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          Text(
-            'Coming in next sub-step · target $target',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
       ),
     );
   }
