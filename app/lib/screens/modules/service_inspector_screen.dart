@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:liscolite/services/api_client.dart';
-import 'package:liscolite/services/settings_service.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 import '../../models/service_result.dart';
-import '../../services/mock_services.dart';
+import '../../services/api_client.dart';
+import '../../services/settings_service.dart';
 import '../../services/console_formatters.dart';
 import '../../services/export_formatters.dart';
 import '../../widgets/stream_log_view.dart';
@@ -24,10 +24,18 @@ class _ServiceInspectorScreenState extends State<ServiceInspectorScreen> {
   final List<ServiceResult> _results = [];
   final ScrollController _scroll = ScrollController();
   final ScrollController _consoleScroll = ScrollController();
-  StreamSubscription<ServiceResult>? _sub;
+  StreamSubscription? _sub;
+  WebSocketChannel? _ws;
   bool _running = false;
   ViewStyle _style = ViewStyle.normal;
-  
+
+  Future<ApiClient> _client() async {
+    final svc = SettingsService();
+    final host = await svc.getHost();
+    final token = await svc.getToken();
+    return ApiClient(host: host, token: token);
+  }
+
   Future<void> _run() async {
     setState(() {
       _results.clear();
@@ -35,17 +43,13 @@ class _ServiceInspectorScreenState extends State<ServiceInspectorScreen> {
     });
     _sub?.cancel();
 
-    final svc = SettingsService();
-    final host = await svc.getHost();
-    final token = await svc.getToken();
-    final client = ApiClient(host: host, token: token);
-
-    final ws = client.openWs('/ws/services', {
+    final client = await _client();
+    _ws = client.openWs('/ws/services', {
       'target': widget.target,
       'ports': '1-1000',
     });
 
-    _sub = ws.stream.listen(
+    _sub = _ws!.stream.listen(
       (event) {
         final msg = jsonDecode(event as String) as Map<String, dynamic>;
         final type = msg['type'] as String?;
@@ -75,9 +79,9 @@ class _ServiceInspectorScreenState extends State<ServiceInspectorScreen> {
       onError: (_) {
         if (mounted) setState(() => _running = false);
       },
-    ) as StreamSubscription<ServiceResult>?;
+    );
   }
-  
+
   void _autoScroll() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctrl = _style == ViewStyle.normal ? _scroll : _consoleScroll;
@@ -91,14 +95,17 @@ class _ServiceInspectorScreenState extends State<ServiceInspectorScreen> {
     });
   }
 
-   void _stop() {
+  void _stop() {
     _sub?.cancel();
+    _ws?.sink.close();
+    _ws = null;
     setState(() => _running = false);
   }
 
   @override
   void dispose() {
     _sub?.cancel();
+    _ws?.sink.close();
     _scroll.dispose();
     _consoleScroll.dispose();
     super.dispose();
@@ -213,7 +220,7 @@ class _ServiceInspectorScreenState extends State<ServiceInspectorScreen> {
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                               children: [
-                                if (s.osGuess != null)
+                                if (s.osGuess != null && s.osGuess!.isNotEmpty)
                                   ListTile(
                                     dense: true,
                                     leading: const Icon(
