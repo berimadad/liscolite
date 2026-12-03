@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liscolite/screens/discovery_screen.dart';
 import '../providers/app_providers.dart';
 import '../widgets/module_card.dart';
 import '../widgets/status_dot.dart';
@@ -56,7 +57,15 @@ class HomeScreen extends ConsumerWidget {
                   context,
                 ).textTheme.bodySmall?.copyWith(letterSpacing: 3),
               ),
-              const SizedBox(height: 32),
+                            const SizedBox(height: 24),
+              FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const DiscoveryScreen()),
+                ),
+                icon: const Icon(Icons.radar),
+                label: const Text('DISCOVER NETWORK'),
+              ),
+              const SizedBox(height: 24),
               Text('MODULES', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 16),
 
