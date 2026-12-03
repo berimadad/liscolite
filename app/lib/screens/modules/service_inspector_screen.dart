@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:liscolite/services/api_client.dart';
+import 'package:liscolite/services/settings_service.dart';
 import '../../models/service_result.dart';
 import '../../services/mock_services.dart';
 import '../../services/console_formatters.dart';
@@ -24,24 +27,57 @@ class _ServiceInspectorScreenState extends State<ServiceInspectorScreen> {
   StreamSubscription<ServiceResult>? _sub;
   bool _running = false;
   ViewStyle _style = ViewStyle.normal;
-
+  
   Future<void> _run() async {
     setState(() {
       _results.clear();
       _running = true;
     });
     _sub?.cancel();
-    _sub = MockServices.services(widget.target).listen(
-      (s) {
-        setState(() => _results.add(s));
-        _autoScroll();
+
+    final svc = SettingsService();
+    final host = await svc.getHost();
+    final token = await svc.getToken();
+    final client = ApiClient(host: host, token: token);
+
+    final ws = client.openWs('/ws/services', {
+      'target': widget.target,
+      'ports': '1-1000',
+    });
+
+    _sub = ws.stream.listen(
+      (event) {
+        final msg = jsonDecode(event as String) as Map<String, dynamic>;
+        final type = msg['type'] as String?;
+        if (type == 'service') {
+          final s = ServiceResult.fromJson(
+            msg['service'] as Map<String, dynamic>,
+          );
+          setState(() => _results.add(s));
+          _autoScroll();
+        } else if (type == 'done') {
+          setState(() => _running = false);
+        } else if (type == 'error') {
+          setState(() => _running = false);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Inspect error: ${msg['message']}'),
+                backgroundColor: Colors.redAccent,
+              ),
+            );
+          }
+        }
       },
       onDone: () {
         if (mounted) setState(() => _running = false);
       },
-    );
+      onError: (_) {
+        if (mounted) setState(() => _running = false);
+      },
+    ) as StreamSubscription<ServiceResult>?;
   }
-
+  
   void _autoScroll() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctrl = _style == ViewStyle.normal ? _scroll : _consoleScroll;
@@ -55,7 +91,7 @@ class _ServiceInspectorScreenState extends State<ServiceInspectorScreen> {
     });
   }
 
-  void _stop() {
+   void _stop() {
     _sub?.cancel();
     setState(() => _running = false);
   }
